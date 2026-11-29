@@ -33,6 +33,7 @@ ds_mrc = pd.read_csv('mrc_luang_data.csv')
 
 ds_mrc['Timestamp'] = pd.to_datetime(ds_mrc['Timestamp'].str[:10], errors='coerce')
 ds_mrc = ds_mrc.groupby("Timestamp", as_index = False)['Value'].mean()
+ds_mrc = ds_mrc[26234:]
 ds_mrc = add_season(ds_mrc, 'Value')
 exact_dates = list(ds_mrc['Timestamp'])
 inflow_data = ds_mrc['Value']
@@ -203,7 +204,6 @@ def run_dam(ts, flow_data, season_data, sed_strat, flush_season):
         if flushing_now and day-last_index>200:
             # flushing gates open: all water above min level leaves through them
             flush_water = ts_sec*flush_capacity
-            #flush_water = imagined_storage-min_storage
             if flush_water < 0:
                 flush_water = 0
             spill=0
@@ -319,7 +319,7 @@ for i in range(len(strategies)):
 
     ax1.plot(years, results['capacity'], label=names[i])
     ax2.plot(years, np.array(results['annual_energy'])/1000, label=names[i])  # GWh
-    ax3.plot(years, np.array(results['profit'])/1e6, label=names[i])          # million $
+    ax3.plot(years, np.array(results['profit'])/1e6, label=names[i])          # million $  
 
     print(names[i])
     print('  final capacity:', round(results['capacity'][-1]), 'Mm^3')
@@ -336,7 +336,7 @@ ax1.set_ylabel('Capacity (Mm$^3$)')
 ax1.set_title('Reservoir Capacity')
 ax1.legend()
 ax2.set_ylabel('Energy (GWh/yr)')
-ax2.set_title('Annual Energy Production')
+ax2.set_title('Energy Production')
 ax3.set_ylabel('Profit (million $/yr)')
 ax3.set_title('Annual Profit (energy revenue - sediment cost)')
 ax3.set_xlabel('Year')
@@ -367,8 +367,6 @@ for p in percent_removed:
         max_days_season[i].append(np.max(results['flush_hours'])/24)
         avg_days_season[i].append(np.mean(results['flush_hours'])/24)
         min_days_season[i].append(np.min(hours_flush)/24)
-print(avg_days_season[1])
-print(avg_days_season[2])
 
 for i in range(1, len(strategies)):
     axis1.scatter(percent_removed, max_days_season[i], label=names[i])
@@ -414,7 +412,7 @@ axis2.set_title('Annual Profit (energy revenue - sediment cost)')
 axis2.set_xlabel('Percent ot Total Sediment Removed')
 plt.tight_layout()
 plt.show()
-
+'''
 # now I want to look at specific time periods 
 # plotting sediment release
 flushed_goal = 0.2
@@ -422,9 +420,8 @@ plt.figure()
 for i in range(1, len(strategies)):
     steps=np.linspace(year_start,year_end,len(inflow_data)*24)
     r = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
-    steps=steps[300000:350000]
+    steps=steps[:len(steps)-1]
     sed=r['sed_flushed']
-    sed=sed[300000:350000]
     plt.plot(steps, sed, label=names[i])
 plt.xlabel('Years')
 plt.ylabel('Volume of Flushed Sediment (m^3)')
@@ -437,17 +434,17 @@ plt.figure()
 for i in range(1, len(strategies)):
     steps=np.linspace(year_start,year_end,len(inflow_data)*24)
     r = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
-    steps=steps[300000:350000]
+    steps=steps[:]
     energy=r['energy']
-    energy=energy[300000:350000]
+    energy=energy[:]
     plt.plot(steps, energy, label=names[i])
 plt.xlabel('Years')
 plt.ylabel('Energy (GWh/yr)')
 plt.legend()
 plt.title(f'Power Production {flushed_goal*100}% Removal')
 plt.show()
-
-# trying to figure out why sediment volume isn't changing
+'''
+# sediment volume 
 plt.figure()
 percent_removed = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
 for i in range(1, len(strategies)-1):
@@ -464,7 +461,6 @@ plt.ylabel('Stored Sediment (m^3)')
 plt.legend()
 plt.title('Sediment Volume over Time')
 plt.show()
-'''
 
 # create parallel coordinate plot
 import pandas as pd 
@@ -481,7 +477,6 @@ sed_flushed = []
 for i in range(1, len(strategies)):
     for p in percent_removed:
         flushed_goal=p
-        #print(flushed_goal, flush_seasons[i])
         results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
         avg_days_flush.append(np.mean(results['flush_hours'])/24)
         sed_volume.append(np.mean(results['sed_volume']))
@@ -540,16 +535,16 @@ plt.show()
 # create parallel plot for days
 max_days_flush = []
 avg_days_flush = []
-min_days_flush = []
 
 for i in range(1, len(strategies)):
     for p in percent_removed:
         flushed_goal=p
-        #print(flushed_goal, flush_seasons[i])
         results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
-        max_days_flush.append(np.max(results['flush_hours'])/24)
-        avg_days_flush.append(np.mean(results['flush_hours'])/24)
-        min_days_flush.append(np.min(results['flush_hours'])/24)
+        hours_flush=results['flush_hours']
+        if sum(hours_flush) != 0:
+            hours_flush = [x for x in hours_flush if x!=0]
+        max_days_flush.append(np.max(hours_flush)/24)
+        avg_days_flush.append(np.mean(hours_flush)/24)
 
 seasons = []
 for i in range(len(percent_removed)):
@@ -563,10 +558,9 @@ df = pd.DataFrame({
     'Percent' : percents,
     'Max_Days' : max_days_flush,
     'Avg_Days' : avg_days_flush,
-    'Min_Days' : min_days_flush,
     })
 #scale
-metrics = ['Max_Days', 'Avg_Days', 'Min_Days']
+metrics = ['Max_Days', 'Avg_Days']
 df['Label'] = (
     df['Season'] + ' ' + df['Percent'].astype(str) + '%'
 )
@@ -592,100 +586,11 @@ legend_handles = [
 plt.legend(handles=legend_handles, title='Season', loc='best')
 
 plt.title('Wet vs. Dry Season based on Sediment Reduction')
-plt.ylabel('Normalized Value (0=Min, 1=Max')
+plt.ylabel('Days to Remove Sediment')
 plt.grid(True, alpha=0.3)
 plt.show()
+'''
 
-#"tornado" plot for sensetivity analysis
-tornado_strategy = flushing # strategy to test
-tornado_season = 'wet'      # flush season to test
-
-
-param_names = ['Flush cost\n(0.15 - 0.6 $/m³)',
-               'Sediment load\n(50 - 150 Mt/yr)',
-               'River flow\n(80% - 120%)',
-               'Sediment removed per flush\n(25% - 75%)']
-base_values = [0.3,  100*10**6, 1.0, 0.5]
-low_values  = [0.15,  50*10**6, 0.8, 0.25]
-high_values = [0.6,  150*10**6, 1.2, 0.75]
-
-indicator_names = ['Average Annual Profit (million $/yr)',
-                   'Average Annual Energy (GWh/yr)',
-                   'Days Without Generation (days/yr)',
-                   'Final Capacity (Mm³)']
-
-def days_no_energy(energy_lis, ts):
-    # counts days where the turbines made no energy at all
-    steps_day = int(24/ts)
-    count = 0
-    for d in range(len(energy_lis)//steps_day):
-        if sum(energy_lis[d*steps_day:(d+1)*steps_day]) == 0:
-            count = count + 1
-    return count
-
-def get_indicators(results):
-    profit = np.mean(results['profit'])/1e6                # million $/yr
-    energy = np.mean(results['annual_energy'])/1000        # GWh/yr
-    no_energy_days = days_no_energy(results['energy'], time_step)/len(results['capacity'])  # days/yr
-    capacity = results['capacity'][-1]                     # Mm^3
-    return [profit, energy, no_energy_days, capacity]
-
-def run_case(values):
-    # values = [flush cost, sediment load, flow multiplier, fraction removed]
-    global flush_cost, sed_load, flushed_goal # lets this function change the parameters run_dam uses
-    flush_cost = values[0]
-    sed_load = values[1]
-    flushed_goal = values[3]
-    flows = inflow_data*values[2] # scale the whole flow record up or down
-    results = run_dam(time_step, flows, season_data, tornado_strategy, tornado_season)
-    return get_indicators(results)
-
-# first run baseline, then each parameter at low and high value
-base_ind = run_case(base_values)
-low_ind = []
-high_ind = []
-for k in range(len(param_names)):
-    case = base_values.copy()
-    case[k] = low_values[k]
-    low_ind.append(run_case(case))
-    case = base_values.copy()
-    case[k] = high_values[k]
-    high_ind.append(run_case(case))
-
-# reset parameters so the next chunk of code isn't effected
-flush_cost = base_values[0]
-sed_load = base_values[1]
-flushed_goal = base_values[3]
-
-# plot one tornado chart per indicator
-fig, axes = plt.subplots(2, 2, figsize=(14, 9))
-axes = axes.flatten() 
-for m in range(len(indicator_names)):
-    ax = axes[m]
-    base = base_ind[m]
-    low_change = []
-    high_change = []
-    swing = []
-    for k in range(len(param_names)):
-        low_change.append(low_ind[k][m] - base)
-        high_change.append(high_ind[k][m] - base)
-        swing.append(abs(high_ind[k][m] - low_ind[k][m]))
-    order = np.argsort(swing) # arrange by size order
-    for row in range(len(order)):
-        k = order[row]
-        # stagger low and high bars so they don't hide the other
-        ax.barh(row-0.2, low_change[k], left=base, height=0.4, color='tab:blue', label='Low value')
-        ax.barh(row+0.2, high_change[k], left=base, height=0.4, color='tab:orange', label='High value')
-    ax.set_yticks(range(len(order)))
-    ax.set_yticklabels([param_names[k] for k in order])
-    ax.axvline(base, color='black', linewidth=1)
-    ax.set_title(indicator_names[m])
-    ax.set_xlabel('baseline = ' + str(round(base, 1)))
-handles, labels = axes[0].get_legend_handles_labels()
-axes[0].legend(handles[:2], labels[:2])
-fig.suptitle(f'Sensitivity of Flushing ({tornado_season} season) to Each Parameter')
-plt.tight_layout()
-plt.show()
 
 
 
