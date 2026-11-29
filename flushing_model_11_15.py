@@ -8,9 +8,9 @@ Created on Fri Nov  6 20:59:26 2026
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from datetime import datetime
 
-
-
+'''
 def add_season(ds, flow_col):
     # label each day as wet (top 1/3 of inflows) or  dry (bottom 1/3) 
     dry_limit = ds[flow_col].quantile(1/3)
@@ -25,7 +25,7 @@ def add_season(ds, flow_col):
             season.append('mid')
     ds['Season'] = season
     return ds
-
+'''
 # I deleted the other data imports, we can always add them back if we want to compare different data
 
 ## Imported Data from Meekong river commision
@@ -34,10 +34,15 @@ ds_mrc = pd.read_csv('mrc_luang_data.csv')
 ds_mrc['Timestamp'] = pd.to_datetime(ds_mrc['Timestamp'].str[:10], errors='coerce')
 ds_mrc = ds_mrc.groupby("Timestamp", as_index = False)['Value'].mean()
 ds_mrc = ds_mrc[26234:]
-ds_mrc = add_season(ds_mrc, 'Value')
 exact_dates = list(ds_mrc['Timestamp'])
 inflow_data = ds_mrc['Value']
-season_data = list(ds_mrc['Season'])
+
+timestamps = []
+for d in exact_dates:
+    day = str(d)
+    day = day[:10]
+    timestamps.append(day)
+dates_for_plot = [datetime.strptime(ts, '%Y-%m-%d') for ts in timestamps]
 
 
 # select dates
@@ -49,7 +54,7 @@ year_end=int(date_end[:4])
 
 # plot inflow plot
 days=np.linspace(year_start,year_end,len(inflow_data))
-plt.plot(days,inflow_data)
+plt.plot(dates_for_plot,inflow_data)
 plt.title('Inflow Data over Time')
 plt.xlabel('Time (years)')
 plt.ylabel('Inflow (m^3/s)')
@@ -77,7 +82,7 @@ live_fraction = .2 #fraction of resevoir where build up will effect head (i.e. n
 sed_load = 100*10**6 # T/year #sourced from a paper (Xun Chua et al 2024)
 bulk_density = 1.3 #t/m^3
 sluice_reduction = 0.3 #30% reduction
-flushed_goal = 0.3 # fraction of the sediment in the reservoir to flush out each flush season
+flushed_goal = 0.4 # fraction of the sediment in the reservoir to flush out each flush season
 flush_concentration = 0.02 # t/m^3, sediment carried per m^3 of flushing water (source needed)
 #dredge_fraction = 0.8 #maybe move to seperate dreging model
 
@@ -118,10 +123,22 @@ def dredging(TE, sediment_vol):
     cost = removed*dredge_cost
     return sediment_vol - removed, cost
 '''
+#create flush days
 
+# wet flush on Sep 1
+wet_index = timestamps.index('2020-09-01')
+# dry flush on March 1
+dry_index = timestamps.index('2020-03-01')
+wet_flush = [[wet_index, wet_index+100]]
+dry_flush = [[dry_index, dry_index+100]]
+while wet_index<len(timestamps)-364:
+    wet_index = wet_index+365
+    wet_flush.append([wet_index, wet_index+100])
+while dry_index<len(timestamps)-364:
+    dry_index = dry_index+365
+    dry_flush.append([dry_index, dry_index+100])
 
-
-def run_dam(ts, flow_data, season_data, sed_strat, flush_season):
+def run_dam(ts, flow_data, sed_strat, flush_season):
     #ts is time_step so we can experiment with appropriate timesteps given dam fills very quickly
     #flush_season is wet or dry, the season flushing happens in
     flow_data = list(flow_data)
@@ -140,12 +157,15 @@ def run_dam(ts, flow_data, season_data, sed_strat, flush_season):
     flush_target = 0     # m^3 of sediment to flush this season
     if flush_season == 'wet':
         other_season = 'dry'
+        days_flush = wet_flush
+        days_no_flush = dry_flush
     else:
         other_season = 'wet'
+        days_flush = dry_flush
+        days_no_flush = wet_flush
 
     ##initialize lists
-    # Although there was not a reservoir in 1984 we will
-    # imagine that the reservoir starts at minimum storage
+    # reservoir starts at minimum storage
     s_lis = [min_storage] #m^3
     energy_lis = [0] #MW-hour
     tot_discharge_lis=[0] #m^3
@@ -187,7 +207,7 @@ def run_dam(ts, flow_data, season_data, sed_strat, flush_season):
         #but ensures you can have multiple flushing days
         flushing_now = False
         if sed_strat == flushing:
-            if season_data[day] == flush_season:
+            if any(start <= day <= end for start, end in days_flush):
                 if flushed_yet == False:
                     if vol_flushed == 0: # start of this season's flush, set the goal
                         flush_target = flushed_goal*sediment_vol #flush goal is a percentage, this gives the actual amount of sediment
@@ -195,13 +215,12 @@ def run_dam(ts, flow_data, season_data, sed_strat, flush_season):
                         flushing_now = True #second toggle remains true to keep flushing
                     else:
                         flushed_yet = True # first toggle on so there'sno more flushing this season
-                        last_index = day
-            elif season_data[day] == other_season:
+            else:
                 # opposite season has arrived, so toggle turns on so we can flush again next flush season 
                 vol_flushed = 0
                 flushed_yet = False
         # model the flushing
-        if flushing_now and day-last_index>200:
+        if flushing_now:
             # flushing gates open: all water above min level leaves through them
             flush_water = ts_sec*flush_capacity
             if flush_water < 0:
@@ -314,7 +333,7 @@ flush_seasons = ['wet', 'wet', 'dry'] # only matters for the flushing runs
 
 fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(10, 10), sharex=True)
 for i in range(len(strategies)):
-    results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+    results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
     years = np.arange(len(results['capacity'])) + year_start
 
     ax1.plot(years, results['capacity'], label=names[i])
@@ -342,7 +361,7 @@ ax3.set_title('Annual Profit (energy revenue - sediment cost)')
 ax3.set_xlabel('Year')
 plt.tight_layout()
 plt.show()
-'''
+
 # now look at different percentages for dry and wet season and how it impacts the number of days
 max_dry_days = []
 max_wet_days = []
@@ -360,7 +379,7 @@ fig2, (axis1, axis2, axis3) = plt.subplots(3,1, figsize=(10,10))
 for p in percent_removed:
     flushed_goal = p
     for i in range(1, len(strategies)):
-        results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+        results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
         hours_flush = results['flush_hours']
         if sum(hours_flush) != 0:
             hours_flush = [x for x in hours_flush if x!=0]
@@ -383,8 +402,8 @@ axis3.set_title('Minimum Days Spent Flushing')
 axis3.set_xlabel('Percent ot Total Sediment Removed')
 plt.tight_layout()
 plt.show()
-'''
-'''
+
+
 # looking at energy production for different percentages over dry and wet season
 dry_avg_energy = []
 wet_avg_energy = []
@@ -398,7 +417,7 @@ fig2, (axis1, axis2) = plt.subplots(2,1, figsize=(10,10))
 for p in percent_removed:
     flushed_goal = p
     for i in range(1, len(strategies)):
-        results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+        results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
         avg_energy_season[i].append(np.mean(results['annual_energy']))
         profit_season[i].append(sum(results['profit'])/1e6)
 for i in range(1, len(strategies)):
@@ -412,14 +431,14 @@ axis2.set_title('Annual Profit (energy revenue - sediment cost)')
 axis2.set_xlabel('Percent ot Total Sediment Removed')
 plt.tight_layout()
 plt.show()
-'''
+
 # now I want to look at specific time periods 
 # plotting sediment release
-flushed_goal = 0.2
+flushed_goal = 0.4
 plt.figure()
 for i in range(1, len(strategies)):
-    steps=np.linspace(year_start,year_end,len(inflow_data)*24)
-    r = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+    steps=np.linspace(dates_for_plot[0],dates_for_plot[-1],len(inflow_data)*24)
+    r = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
     steps=steps[:len(steps)-1]
     sed=r['sed_flushed']
     plt.plot(steps, sed, label=names[i])
@@ -432,8 +451,8 @@ plt.show()
 #plotting power production
 plt.figure()
 for i in range(1, len(strategies)):
-    steps=np.linspace(year_start,year_end,len(inflow_data)*24)
-    r = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+    steps=np.linspace(dates_for_plot[0],dates_for_plot[-1],len(inflow_data)*24)
+    r = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
     steps=steps[:]
     energy=r['energy']
     energy=energy[:]
@@ -443,16 +462,16 @@ plt.ylabel('Energy (GWh/yr)')
 plt.legend()
 plt.title(f'Power Production {flushed_goal*100}% Removal')
 plt.show()
-'''
+
 # sediment volume 
 plt.figure()
 percent_removed = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
 for i in range(1, len(strategies)-1):
     for p in percent_removed:
         flushed_goal=p
-        results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+        results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
         #years = np.arange(len(results['capacity'])) + year_start
-        steps=np.linspace(year_start,year_end,len(inflow_data)*24)
+        steps=np.linspace(dates_for_plot[0],dates_for_plot[-1],len(inflow_data)*24)
         sed = results['sed_volume']
         plt.plot(steps, sed, label=f'{p*100}%')
         
@@ -477,7 +496,7 @@ sed_flushed = []
 for i in range(1, len(strategies)):
     for p in percent_removed:
         flushed_goal=p
-        results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+        results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
         avg_days_flush.append(np.mean(results['flush_hours'])/24)
         sed_volume.append(np.mean(results['sed_volume']))
         profit.append(np.mean(results['profit']))
@@ -539,7 +558,7 @@ avg_days_flush = []
 for i in range(1, len(strategies)):
     for p in percent_removed:
         flushed_goal=p
-        results = run_dam(time_step, inflow_data, season_data, strategies[i], flush_seasons[i])
+        results = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i])
         hours_flush=results['flush_hours']
         if sum(hours_flush) != 0:
             hours_flush = [x for x in hours_flush if x!=0]
@@ -589,7 +608,6 @@ plt.title('Wet vs. Dry Season based on Sediment Reduction')
 plt.ylabel('Days to Remove Sediment')
 plt.grid(True, alpha=0.3)
 plt.show()
-'''
 
 
 
