@@ -161,7 +161,6 @@ def run_dam(ts, flow_data, sed_strat, flush_season, flushed_goal):
     flush_hours_lis = [] #hours spent flushing each year
     sed_vol_flushed = []
     sed_vol_lis = [0]
-    last_index = 0
     dilution_perc = []
 
     for j in range(steps - 1):
@@ -405,7 +404,6 @@ plt.figure()
 for i in range(1, len(strategies)):
     steps=np.linspace(dates_for_plot[0],dates_for_plot[-1],len(inflow_data)*24)
     r = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i], flushed_goal)
-    print(r['flush_hours'])
     steps=steps[1:]
     sed=r['sed_flushed']
     sed = sed
@@ -425,7 +423,6 @@ for i in range(1, len(strategies)):
     r = run_dam(time_step, inflow_data, strategies[i], flush_seasons[i], flushed_goal)
     steps=steps
     energy=r['energy']
-    print(r['annual_energy'])
     energy=energy
     plt.plot(steps, energy, label=names[i])
 plt.xlabel('Years')
@@ -500,7 +497,6 @@ df_scaled[metrics] = (df[metrics]-df[metrics].min())/(df[metrics].max()-df[metri
 df_scaled['Label'] = (
     df_scaled['Season'] + ' ' + df_scaled['Percent'].astype(str) + '%'
 )
-print(df_scaled)
 best = 0
 for i in range(len(df_scaled['Energy'])):
     energy = df_scaled['Energy']
@@ -510,7 +506,6 @@ for i in range(len(df_scaled['Energy'])):
     label = df_scaled['Label']
     maybe = energy[i]+days[i]+dil[i]+sed[i]
     maybe = maybe/4
-    print(label[i], maybe)
     
  #figure out colors
 wet_shades = cm.Blues(np.linspace(0.3,1.0, len(percent_removed)))
@@ -777,8 +772,6 @@ for i in range(len(opt_lists_wet)):
     wet_list = opt_lists_wet[i]
     maxi = max(wet_list)
     mini = min(wet_list)
-    if maxi==mini:
-        print(i)
     wet_normal = [(x - mini)/(maxi-mini) for x in wet_list]
     norm_lis_wet.append(wet_normal)
     dry_list = opt_lists_dry[i]
@@ -815,11 +808,11 @@ print(f'Sediment Flush: {round(opt_flush[best_wet_index]/1000,2)} Mm^3')
 print(f'Dilution: {round(opt_dilution[best_wet_index]*100,2)} %')
 print('')
 print(f'Best score for dry season: {round(best_dry_score,2)}')
-print(f'Percent Removal: {round(opt_percentages[best_dry_index],2)}')
-print(f'Avg Days: {round(opt_days[best_dry_index],1)} Days')
-print(f'Total Energy: {round(opt_energy[best_dry_index],2)} GWh')
-print(f'Sediment Flush: {round(opt_flush[best_dry_index]/1000,2)} Mm^3')
-print(f'Dilution: {round(opt_dilution[best_dry_index]*100,2)} %')
+print(f'Percent Removal: {round(opt_percentages2[best_dry_index],2)}')
+print(f'Avg Days: {round(opt_days2[best_dry_index],1)} Days')
+print(f'Total Energy: {round(opt_energy2[best_dry_index],2)} GWh')
+print(f'Sediment Flush: {round(opt_flush2[best_dry_index]/1000,2)} Mm^3')
+print(f'Dilution: {round(opt_dilution2[best_dry_index]*100,2)} %')
 
 # %% Monte Carlo: create synthetic outflow scenarios
 wet = []
@@ -995,8 +988,6 @@ for i in range(len(opt_lists_wet)):
     wet_list = opt_lists_wet[i]
     maxi = max(wet_list)
     mini = min(wet_list)
-    if maxi==mini:
-        print(i)
     wet_normal = [(x - mini)/(maxi-mini) for x in wet_list]
     norm_lis_wet.append(wet_normal)
     dry_list = opt_lists_dry[i]
@@ -1033,11 +1024,11 @@ print(f'Sediment Flush: {round(opt_flush[best_wet_index]/1000,2)} Mm^3')
 print(f'Dilution: {round(opt_dilution[best_wet_index]*100,2)} %')
 print('')
 print(f'Best score for dry season: {round(best_dry_score,2)}')
-print(f'Percent Removal: {round(opt_percentages[best_dry_index],2)}')
-print(f'Avg Days: {round(opt_days[best_dry_index],1)} Days')
-print(f'Total Energy: {round(opt_energy[best_dry_index],2)} GWh')
-print(f'Sediment Flush: {round(opt_flush[best_dry_index]/1000,2)} Mm^3')
-print(f'Dilution: {round(opt_dilution[best_dry_index]*100,2)} %')
+print(f'Percent Removal: {round(opt_percentages2[best_dry_index],2)}')
+print(f'Avg Days: {round(opt_days2[best_dry_index],1)} Days')
+print(f'Total Energy: {round(opt_energy2[best_dry_index],2)} GWh')
+print(f'Sediment Flush: {round(opt_flush2[best_dry_index]/1000,2)} Mm^3')
+print(f'Dilution: {round(opt_dilution2[best_dry_index]*100,2)} %')
     
     
 
